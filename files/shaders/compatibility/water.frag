@@ -224,16 +224,24 @@ void main(void)
     gl_FragData[0].rgb += specular * sunSpec.rgb + rainSpecular;
 
 #if @waterRefraction && @wobblyShores
-    // wobbly water: hard-fade into refraction texture at extremely low depth, with a wobble based on normal mapping
-    vec3 normalShoreRippleRain = texture2D(normalMap,normalCoords(UV, 2.0, 2.7, -1.0*waterTimer,  0.05,  0.1,  normal3)).rgb - 0.5
-                               + texture2D(normalMap,normalCoords(UV, 2.0, 2.7,      waterTimer,  0.04, -0.13, normal4)).rgb - 0.5;
-    float viewFactor = mix(abs(viewDir.z), 1.0, 0.2);
-    float verticalWaterDepth = realWaterDepth * viewFactor; // an estimate
-    float shoreOffset = verticalWaterDepth - (normal2.r + mix(0.0, normalShoreRippleRain.r, rainIntensity) + 0.15)*8.0;
-    float fuzzFactor = min(1.0, 1000.0 / surfaceDepth) * viewFactor;
-    shoreOffset *= fuzzFactor;
-    shoreOffset = clamp(mix(shoreOffset, 1.0, clamp(linearDepth / WOBBLY_SHORE_FADE_DISTANCE, 0.0, 1.0)), 0.0, 1.0);
-    gl_FragData[0].rgb = mix(rawRefraction, gl_FragData[0].rgb, shoreOffset);
+    // Beyond the fade distance the shore mask is exactly one.
+    if (linearDepth < WOBBLY_SHORE_FADE_DISTANCE)
+    {
+        float shoreRain = 0.0;
+        if (rainIntensity != 0.0)
+        {
+            float rippleA = texture2D(normalMap, normalCoords(UV, 2.0, 2.7, -waterTimer, 0.05, 0.1, normal3)).r;
+            float rippleB = texture2D(normalMap, normalCoords(UV, 2.0, 2.7,  waterTimer, 0.04, -0.13, normal4)).r;
+            shoreRain = (rippleA + rippleB - 1.0) * rainIntensity;
+        }
+        float viewFactor = mix(abs(viewDir.z), 1.0, 0.2);
+        float verticalWaterDepth = realWaterDepth * viewFactor; // an estimate
+        float shoreOffset = verticalWaterDepth - (normal2.r + shoreRain + 0.15)*8.0;
+        float fuzzFactor = min(1.0, 1000.0 / surfaceDepth) * viewFactor;
+        shoreOffset *= fuzzFactor;
+        shoreOffset = clamp(mix(shoreOffset, 1.0, clamp(linearDepth / WOBBLY_SHORE_FADE_DISTANCE, 0.0, 1.0)), 0.0, 1.0);
+        gl_FragData[0].rgb = mix(rawRefraction, gl_FragData[0].rgb, shoreOffset);
+    }
 #endif
 
 #if @radialFog
